@@ -164,9 +164,129 @@ DRIFT32/
 
 ## ⚙️ How It Works
 
-The ESP32 handles hardware input and telemetry. In V0.1, it sends joystick axes and button events to the browser 40 times per second. The browser runs a 640 × 360 Canvas game at a target of 60 FPS and sends telemetry back to the ESP32.
+### 🧩 System Architecture
 
-The browser calculates road perspective, steering, curves, weather, smoke, skid marks, collisions, and HUD updates. The ESP32 receives telemetry through port 81 and renders a compact version on the OLED over I2C.
+```mermaid
+flowchart LR
+    J["Joystick<br/>X / Y / Button"] -->|ADC + 340 dead-zone| E["ESP32"]
+    E -->|25 ms WebSocket packets| B["Browser Game<br/>640 × 360 Canvas"]
+    B -->|100 ms telemetry| E
+    E -->|I2C U8g2| O["128 × 64 OLED"]
+    B -->|requestAnimationFrame| R["Road, Physics, HUD + Audio"]
+
+    subgraph ESP32["ESP32 services"]
+        E
+        WS["Web server :80"]
+        AP["Wi-Fi SoftAP"]
+        WSS["WebSocket :81"]
+    end
+
+    AP --> B
+    WS --> B
+    WSS --> B
+```
+
+The ESP32 does not run the racing simulation. It provides the Wi-Fi access point and web server, reads the joystick, smooths the normalized axes, and relays both control input and browser telemetry.
+
+```mermaid
+sequenceDiagram
+    participant ESP as ESP32
+    participant Browser
+    participant OLED
+
+    Browser->>ESP: HTTP request /
+    ESP-->>Browser: Embedded HTML + CSS + JavaScript
+    loop Every 25 ms
+        ESP->>Browser: smoothed X, Y, button
+    end
+    loop Every frame
+        Browser->>Browser: update physics and draw Canvas
+    end
+    loop Every 100 ms
+        Browser->>ESP: speed, clock, drift, road, RPM
+        ESP->>OLED: render compact telemetry
+    end
+```
+
+### 🧮 The Main Equations
+
+The joystick is converted from the ESP32's 12-bit ADC range into a direction from `-1` to `1`. Inputs inside the 340-count dead zone become zero.
+
+$$
+\operatorname{norm}(d) =
+\begin{cases}
+\dfrac{d-DZ}{4095-mid-DZ}, & d>DZ \\
+\dfrac{d+DZ}{mid-DZ}, & d<-DZ \\
+0, & |d|\leq DZ
+\end{cases}
+$$
+
+The browser clamps the resulting speed to `0 ≤ speed ≤ 240 km/h`. Acceleration, braking, coast, and off-road penalty are separate frame-based updates:
+
+$$
+\Delta s =
+\begin{cases}
+95\,ty\,\Delta t, & ty>0.08 \\
+155\,ty\,\Delta t, & ty<0 \\
+-14\,\Delta t, & ty=0
+\end{cases}
+\qquad
+\Delta s_{off}=-55\,\Delta t \quad (offroad,\ s>95)
+$$
+
+Steering combines joystick position, speed ratio, drift/grip mode, and the road curve. The normalized car position is clamped to the road and shoulder range:
+
+$$
+r=\frac{s}{240},\qquad
+x_{n+1}=x_n+\left(
+ tx\,P(r)-c\,r\,G_c
+\right)\Delta t,\qquad
+x_n\in[-1.32,1.32]
+$$
+
+where \(P=1.48G_r(0.28+0.92r)\) in drift mode and \(P=1.08(0.28+0.92r)\) in grip mode. \(G_r=1.28\) on wet road and \(1.0\) otherwise; \(G_c=1.18\) in drift mode and \(0.74\) in grip mode.
+
+The pseudo-3D road uses a perspective parameter \(p\) from the horizon to the bottom of the screen:
+
+$$
+p=\frac{y-HZ}{H-HZ},\qquad
+rw=18+265p
+$$
+
+$$
+rc=\frac{W}{2}-x(185p+8)+c(1-p)^2 240
+$$
+
+Here, `rc` is the road center, `rw` is its half-width, `c` is the smooth road curve, and `Horizon / HZ` is `148 px`.
+
+Drift scoring activates when all of these conditions are true:
+
+$$
+drift=
+d \land s>28 \land |a|>0.2 \land !offroad
+$$
+
+while drift combo points grow approximately as:
+
+$$
+C \mathrel{+}= (0.38s+40|a|)\Delta t
+$$
+
+Finally, the OLED RPM bar is derived from browser telemetry:
+
+$$
+RPM=\operatorname{clamp}_{[0,100]}
+\left(88r+12\max(0,t)\right)
+$$
+
+### ⏱️ Frame and Data Rates
+
+| System | Update mechanism | Typical rate |
+| --- | --- | --- |
+| ESP32 joystick | `loop()` every 25 ms | 40 Hz |
+| Browser physics and rendering | `requestAnimationFrame()` | up to 60 FPS |
+| Browser telemetry | `setInterval(..., 100)` | 10 Hz |
+| OLED render | U8g2 page loop | on ESP32 loop |
 
 ## 🩺 Troubleshooting
 
