@@ -14,6 +14,7 @@ const rstBtn = document.getElementById("rstBtn");
 
 let ws = null, link = false, lastRx = 0;
 let rawX = 0, rawY = 0, tx = 0, ty = 0;
+let keySteer = 0, keyThrottle = 0, touchSteer = 0, touchThrottle = 0;
 let carX = 0, spd = 0, dst = 0, crv = 0, tCrv = 0, ang = 0, skyOff = 0;
 let nxtSeg = 180, nxtRd = 420;
 let rdSt = 0;
@@ -95,6 +96,50 @@ rstBtn.onclick = () => {
   for (const p of puffs) p.lf = 0;
 };
 
+function toggleDrift() {
+  drf = !drf;
+  if (!drf && cmb > 0) {
+    scr += cmb;
+    cmb = 0;
+  }
+}
+
+window.addEventListener("keydown", (e) => {
+  if (e.code === "ArrowLeft" || e.code === "KeyA") keySteer = -1;
+  if (e.code === "ArrowRight" || e.code === "KeyD") keySteer = 1;
+  if (e.code === "ArrowUp" || e.code === "KeyW") keyThrottle = 1;
+  if (e.code === "ArrowDown" || e.code === "KeyS") keyThrottle = -1;
+  if (e.code === "Space" && !e.repeat) toggleDrift();
+  if (e.code === "KeyR" && !e.repeat) rstBtn.click();
+});
+
+window.addEventListener("keyup", (e) => {
+  if (e.code === "ArrowLeft" || e.code === "KeyA") keySteer = 0;
+  if (e.code === "ArrowRight" || e.code === "KeyD") keySteer = 0;
+  if (e.code === "ArrowUp" || e.code === "KeyW") keyThrottle = 0;
+  if (e.code === "ArrowDown" || e.code === "KeyS") keyThrottle = 0;
+});
+
+function bindHold(id, setPressed) {
+  const button = document.getElementById(id);
+  if (!button) return;
+  const start = (e) => { e.preventDefault(); setPressed(true); };
+  const stop = (e) => { e.preventDefault(); setPressed(false); };
+  button.addEventListener("pointerdown", start);
+  button.addEventListener("pointerup", stop);
+  button.addEventListener("pointercancel", stop);
+  button.addEventListener("pointerleave", stop);
+}
+
+bindHold("touchLeft", (pressed) => { touchSteer = pressed ? -1 : 0; });
+bindHold("touchRight", (pressed) => { touchSteer = pressed ? 1 : 0; });
+bindHold("touchThrottle", (pressed) => { touchThrottle = pressed ? 1 : 0; });
+bindHold("touchBrake", (pressed) => { touchThrottle = pressed ? -1 : 0; });
+document.getElementById("touchDrift").addEventListener("pointerdown", (e) => {
+  e.preventDefault();
+  toggleDrift();
+});
+
 function fmtClk(s) {
   const m = Math.floor(s / 60);
   const r = s % 60;
@@ -118,8 +163,7 @@ function connectWs() {
       if (!Number.isNaN(sx)) rawX = Math.max(-1, Math.min(1, sx));
       if (!Number.isNaN(sy)) rawY = Math.max(-1, Math.min(1, sy));
       if (bt === 1) {
-        drf = !drf;
-        if (!drf && cmb > 0) { scr += cmb; cmb = 0; }
+        toggleDrift();
       }
       lastRx = performance.now();
       link = true;
@@ -162,11 +206,13 @@ function spawnPuff(x, y, vx, vy, r) {
 function update(dt, now) {
   if (!link || now - lastRx > 400) {
     if (now - lastRx > 400) link = false;
-    tx *= 0.85;
-    ty = 0;
+    tx = touchSteer || keySteer;
+    ty = touchThrottle || keyThrottle;
   } else {
     tx = rawX;
     ty = rawY;
+    if (touchSteer !== 0 || keySteer !== 0) tx = touchSteer || keySteer;
+    if (touchThrottle !== 0 || keyThrottle !== 0) ty = touchThrottle || keyThrottle;
   }
 
   if (ty > 0.08 && !started) started = true;

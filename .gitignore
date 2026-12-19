@@ -4,3 +4,6 @@ desktop.ini
 *.tmp
 build/
 .vscode/
+.pio/
+*.pyc
+__pycache__/

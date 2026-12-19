@@ -39,6 +39,14 @@ canvas{width:100%;height:100%;max-width:100vw;max-height:100vh;object-fit:contai
 button{background:rgba(12,18,34,0.85);color:#fff;border:1px solid rgba(255,255,255,0.35);border-radius:8px;padding:8px 14px;font-family:inherit;font-size:13px;font-weight:bold;cursor:pointer}
 button:active{transform:scale(0.96)}
 #waitBox{position:fixed;bottom:16px;left:14px;background:rgba(6,10,22,0.75);border:1px solid rgba(255,255,255,0.2);border-radius:8px;padding:6px 12px;font-size:12px;color:#cfd8ff}
+.touch{position:fixed;bottom:64px;left:14px;display:grid;grid-template-columns:repeat(3,48px);grid-template-rows:repeat(2,48px);gap:6px;touch-action:none}
+.touch button{width:48px;height:48px;padding:0;font-size:18px;opacity:.78}
+.touch #touchLeft{grid-column:1;grid-row:2}
+.touch #touchRight{grid-column:3;grid-row:2}
+.touch #touchThrottle{grid-column:2;grid-row:1}
+.touch #touchBrake{grid-column:2;grid-row:2}
+.touch #touchDrift{position:fixed;right:14px;bottom:64px;width:68px;height:48px}
+@media (min-width:900px){.touch{opacity:.38}}
 </style>
 </head>
 <body>
@@ -57,6 +65,13 @@ button:active{transform:scale(0.96)}
   </div>
 </div>
 <div id="waitBox">STR: 0.00 | THR: 0.00</div>
+<div class="touch" aria-label="Touch controls">
+  <button id="touchThrottle" aria-label="Accelerate">▲</button>
+  <button id="touchLeft" aria-label="Steer left">◀</button>
+  <button id="touchBrake" aria-label="Brake">▼</button>
+  <button id="touchRight" aria-label="Steer right">▶</button>
+</div>
+<button class="touch" id="touchDrift" aria-label="Toggle drift">DRIFT</button>
 <div id="ctrls">
   <button id="sndBtn">ENABLE SOUND</button>
   <button id="rstBtn">RESET</button>
@@ -79,6 +94,7 @@ const rstBtn = document.getElementById("rstBtn");
 
 let ws = null, link = false, lastRx = 0;
 let rawX = 0, rawY = 0, tx = 0, ty = 0;
+let keySteer = 0, keyThrottle = 0, touchSteer = 0, touchThrottle = 0;
 let carX = 0, spd = 0, dst = 0, crv = 0, tCrv = 0, ang = 0, skyOff = 0;
 let nxtSeg = 180, nxtRd = 420;
 let rdSt = 0;
@@ -160,6 +176,50 @@ rstBtn.onclick = () => {
   for (const p of puffs) p.lf = 0;
 };
 
+function toggleDrift() {
+  drf = !drf;
+  if (!drf && cmb > 0) {
+    scr += cmb;
+    cmb = 0;
+  }
+}
+
+window.addEventListener("keydown", (e) => {
+  if (e.code === "ArrowLeft" || e.code === "KeyA") keySteer = -1;
+  if (e.code === "ArrowRight" || e.code === "KeyD") keySteer = 1;
+  if (e.code === "ArrowUp" || e.code === "KeyW") keyThrottle = 1;
+  if (e.code === "ArrowDown" || e.code === "KeyS") keyThrottle = -1;
+  if (e.code === "Space" && !e.repeat) toggleDrift();
+  if (e.code === "KeyR" && !e.repeat) rstBtn.click();
+});
+
+window.addEventListener("keyup", (e) => {
+  if (e.code === "ArrowLeft" || e.code === "KeyA") keySteer = 0;
+  if (e.code === "ArrowRight" || e.code === "KeyD") keySteer = 0;
+  if (e.code === "ArrowUp" || e.code === "KeyW") keyThrottle = 0;
+  if (e.code === "ArrowDown" || e.code === "KeyS") keyThrottle = 0;
+});
+
+function bindHold(id, setPressed) {
+  const button = document.getElementById(id);
+  if (!button) return;
+  const start = (e) => { e.preventDefault(); setPressed(true); };
+  const stop = (e) => { e.preventDefault(); setPressed(false); };
+  button.addEventListener("pointerdown", start);
+  button.addEventListener("pointerup", stop);
+  button.addEventListener("pointercancel", stop);
+  button.addEventListener("pointerleave", stop);
+}
+
+bindHold("touchLeft", (pressed) => { touchSteer = pressed ? -1 : 0; });
+bindHold("touchRight", (pressed) => { touchSteer = pressed ? 1 : 0; });
+bindHold("touchThrottle", (pressed) => { touchThrottle = pressed ? 1 : 0; });
+bindHold("touchBrake", (pressed) => { touchThrottle = pressed ? -1 : 0; });
+document.getElementById("touchDrift").addEventListener("pointerdown", (e) => {
+  e.preventDefault();
+  toggleDrift();
+});
+
 function fmtClk(s) {
   const m = Math.floor(s / 60);
   const r = s % 60;
@@ -183,8 +243,7 @@ function connectWs() {
       if (!Number.isNaN(sx)) rawX = Math.max(-1, Math.min(1, sx));
       if (!Number.isNaN(sy)) rawY = Math.max(-1, Math.min(1, sy));
       if (bt === 1) {
-        drf = !drf;
-        if (!drf && cmb > 0) { scr += cmb; cmb = 0; }
+        toggleDrift();
       }
       lastRx = performance.now();
       link = true;
@@ -227,11 +286,13 @@ function spawnPuff(x, y, vx, vy, r) {
 function update(dt, now) {
   if (!link || now - lastRx > 400) {
     if (now - lastRx > 400) link = false;
-    tx *= 0.85;
-    ty = 0;
+    tx = touchSteer || keySteer;
+    ty = touchThrottle || keyThrottle;
   } else {
     tx = rawX;
     ty = rawY;
+    if (touchSteer !== 0 || keySteer !== 0) tx = touchSteer || keySteer;
+    if (touchThrottle !== 0 || keyThrottle !== 0) ty = touchThrottle || keyThrottle;
   }
 
   if (ty > 0.08 && !started) started = true;
@@ -673,7 +734,8 @@ function loop(now) {
 requestAnimationFrame(loop);
 </script>
 </body>
-</html>)HTML";
+</html>
+)HTML";
 
 int midX = 2048, midY = 2048;
 float smX = 0.0f, smY = 0.0f;

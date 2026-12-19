@@ -60,6 +60,15 @@ The browser receives steering, throttle, and button events through WebSockets. T
 | Reset button | Restart the browser game |
 | Enable Sound button | Start or mute generated Web Audio |
 
+Keyboard and touch controls are also available:
+
+| Input | Action |
+| --- | --- |
+| Arrow keys or W/A/S/D | Steer and throttle/brake |
+| Space | Toggle grip/drift mode |
+| R | Reset the browser game |
+| On-screen buttons | Mobile steering, throttle, brake, and drift |
+
 The OLED displays the timer, road condition, ESP32 connection status, speed, drift/grip state, and a live RPM bar.
 
 ## 🔧 Hardware
@@ -71,6 +80,8 @@ The OLED displays the timer, road condition, ESP32 connection status, speed, dri
 - Analog XY joystick module with push button
 - Jumper wires
 - USB cable or external 5 V power source
+
+See [docs/BOM.md](./docs/BOM.md) for quantities and suggested specifications.
 
 ### 🔌 Wiring
 
@@ -108,6 +119,13 @@ The OLED displays the timer, road condition, ESP32 connection status, speed, dri
 7. Connect the OLED and joystick using the pinout above
 8. Reset the ESP32 and join the `DRIFT32` Wi-Fi network
 
+The browser source of truth is `V0.1/Web/`. After changing `index.html` or `game.js`, run:
+
+```sh
+python3 tools/check_web_sync.py --write
+python3 tools/check_web_sync.py
+```
+
 The ESP32 serves the game from embedded HTML, JavaScript, and Web Audio code. No external server or internet connection is required.
 
 ### Option B: V0.0 Standalone OLED Game
@@ -134,9 +152,13 @@ DRIFT32/
 │       └── sketch_dec19b/
 │           └── sketch_dec19b.ino
 ├── docs/
+│   ├── BOM.md
 │   ├── web_game.png
 │   └── wiring_Diagram.png
+├── tools/
+│   └── check_web_sync.py
 ├── LICENSE
+├── platformio.ini
 └── README.md
 ```
 

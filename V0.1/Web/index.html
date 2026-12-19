@@ -18,6 +18,14 @@ canvas{width:100%;height:100%;max-width:100vw;max-height:100vh;object-fit:contai
 button{background:rgba(12,18,34,0.85);color:#fff;border:1px solid rgba(255,255,255,0.35);border-radius:8px;padding:8px 14px;font-family:inherit;font-size:13px;font-weight:bold;cursor:pointer}
 button:active{transform:scale(0.96)}
 #waitBox{position:fixed;bottom:16px;left:14px;background:rgba(6,10,22,0.75);border:1px solid rgba(255,255,255,0.2);border-radius:8px;padding:6px 12px;font-size:12px;color:#cfd8ff}
+.touch{position:fixed;bottom:64px;left:14px;display:grid;grid-template-columns:repeat(3,48px);grid-template-rows:repeat(2,48px);gap:6px;touch-action:none}
+.touch button{width:48px;height:48px;padding:0;font-size:18px;opacity:.78}
+.touch #touchLeft{grid-column:1;grid-row:2}
+.touch #touchRight{grid-column:3;grid-row:2}
+.touch #touchThrottle{grid-column:2;grid-row:1}
+.touch #touchBrake{grid-column:2;grid-row:2}
+.touch #touchDrift{position:fixed;right:14px;bottom:64px;width:68px;height:48px}
+@media (min-width:900px){.touch{opacity:.38}}
 </style>
 </head>
 <body>
@@ -36,6 +44,13 @@ button:active{transform:scale(0.96)}
   </div>
 </div>
 <div id="waitBox">STR: 0.00 | THR: 0.00</div>
+<div class="touch" aria-label="Touch controls">
+  <button id="touchThrottle" aria-label="Accelerate">▲</button>
+  <button id="touchLeft" aria-label="Steer left">◀</button>
+  <button id="touchBrake" aria-label="Brake">▼</button>
+  <button id="touchRight" aria-label="Steer right">▶</button>
+</div>
+<button class="touch" id="touchDrift" aria-label="Toggle drift">DRIFT</button>
 <div id="ctrls">
   <button id="sndBtn">ENABLE SOUND</button>
   <button id="rstBtn">RESET</button>
