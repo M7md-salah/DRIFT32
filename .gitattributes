@@ -1,0 +1,2 @@
+*.js linguist-detectable=true linguist-vendored=false linguist-generated=false
+*.html linguist-detectable=true linguist-vendored=false linguist-generated=false
