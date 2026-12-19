@@ -1,3 +1,6 @@
 *.js linguist-language=JavaScript linguist-detectable=true linguist-vendored=false linguist-generated=false
 *.html linguist-language=HTML linguist-detectable=true linguist-vendored=false linguist-generated=false
 *.ino linguist-language=C++ linguist-detectable=true linguist-vendored=false linguist-generated=false
+V0.1/Web/** linguist-documentation=false linguist-vendored=false linguist-generated=false linguist-detectable=true
+V0.1/Web/*.js linguist-language=JavaScript
+V0.1/Web/*.html linguist-language=HTML
